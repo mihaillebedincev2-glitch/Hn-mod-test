@@ -20,7 +20,7 @@ jobs:
           submodules: false
           path: ue4ss_sdk
 
-      - name: Clone public header dependencies (Unreal, ImGuiColorTextEdit, imgui, fmt)
+      - name: Clone public header dependencies
         run: |
           $s = [char]47
           $gh = "https:" + $s + $s + "github.com" + $s
@@ -33,7 +33,7 @@ jobs:
           git clone --depth 1 ($gh + "ocornut" + $s + "imgui.git") ue4ss_sdk/deps/third/imgui
           git clone --depth 1 -b 10.2.1 ($gh + "fmtlib" + $s + "fmt.git") ue4ss_sdk/deps/third/fmt
 
-      - name: Download zDEV UE4SS release and generate UE4SS.lib
+      - name: Download zDEV UE4SS release and place UE4SS.lib in build/
         run: |
           $s = [char]47
           $url = "https:" + $s + $s + "github.com" + $s + "UE4SS-RE" + $s + "RE-UE4SS" + $s + "releases" + $s + "download" + $s + "v3.0.1" + $s + "zDEV-UE4SS_v3.0.1.zip"
@@ -51,20 +51,23 @@ jobs:
             }
           }
           $defLines | Out-File -FilePath ue4ss_sdk/UE4SS.def -Encoding ASCII
-          New-Item -ItemType Directory -Force -Path ue4ss_sdk/lib, ue4ss_sdk/UE4SS/lib
-          & $libexe.FullName /def:ue4ss_sdk/UE4SS.def /out:ue4ss_sdk/UE4SS.lib /machine:x64
-          Copy-Item ue4ss_sdk/UE4SS.lib -Destination ue4ss_sdk/lib/UE4SS.lib -Force
-          Copy-Item ue4ss_sdk/UE4SS.lib -Destination ue4ss_sdk/UE4SS/lib/UE4SS.lib -Force
+          New-Item -ItemType Directory -Force -Path ue4ss_sdk/build
+          & $libexe.FullName /def:ue4ss_sdk/UE4SS.def /out:ue4ss_sdk/build/UE4SS.lib /machine:x64
 
-      - name: Configure and Build HNCoop Release DLL
+      - name: Patch CMake include paths and build HNCoop.dll
         run: |
-          $inc1 = "$PWD\ue4ss_sdk\deps\first\Unreal\include"
-          $inc2 = "$PWD\ue4ss_sdk\deps\first\ImGuiColorTextEdit"
-          $inc3 = "$PWD\ue4ss_sdk\deps\third\imgui"
-          $inc4 = "$PWD\ue4ss_sdk\deps\third\fmt\include"
-          $inc5 = "$PWD\ue4ss_sdk\UE4SS\include"
-          $env:INCLUDE = "$inc1;$inc2;$inc3;$inc4;$inc5;$env:INCLUDE"
-          cmake -B build -A x64 -DUE4SS_ROOT="$PWD/ue4ss_sdk" -DCMAKE_CXX_FLAGS="/std:c++latest /EHsc /DFMT_HEADER_ONLY /I`"$inc1`" /I`"$inc2`" /I`"$inc3`" /I`"$inc4`" /I`"$inc5`""
+          $extra = @"
+
+          target_include_directories(HNCoop SYSTEM PRIVATE
+            "`${UE4SS_ROOT}/deps/first/ImGuiColorTextEdit"
+            "`${UE4SS_ROOT}/deps/first/Unreal"
+            "`${UE4SS_ROOT}/deps/first/Unreal/include"
+          )
+          target_compile_definitions(HNCoop PRIVATE FMT_HEADER_ONLY)
+          target_compile_options(HNCoop PRIVATE /Zc:preprocessor /EHsc /std:c++latest)
+          "@
+          Add-Content -Path src/CMakeLists.txt -Value $extra
+          cmake -B build -A x64 -DUE4SS_ROOT="$PWD/ue4ss_sdk"
           cmake --build build --config Release --target HNCoop
 
       - name: Upload HNCoop.dll
