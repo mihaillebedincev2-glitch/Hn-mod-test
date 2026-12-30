@@ -12,6 +12,8 @@ jobs:
     steps:
       - name: Checkout mod repo
         uses: actions/checkout@v4
+        with:
+          path: HNCoop
 
       - name: Clone RE-UE4SS with submodules
         run: |
@@ -20,11 +22,16 @@ jobs:
           $p3 = "/UE4SS-RE/RE-UE4SS.git"
           git clone --recursive --depth 1 "$p1$p2$p3" ue4ss_sdk
 
-      - name: Configure CMake
+      - name: Inject HNCoop into cppmods
         run: |
-          cmake -B build -G "Visual Studio 17 2022" -A x64 -DUE4SS_ROOT="$PWD/ue4ss_sdk"
+          Move-Item -Path HNCoop -Destination ue4ss_sdk/cppmods/HNCoop
+          Add-Content -Path ue4ss_sdk/cppmods/CMakeLists.txt -Value "`nadd_subdirectory(HNCoop)"
 
-      - name: Build Release DLL
+      - name: Configure CMake (In-Tree)
+        run: |
+          cmake -S ue4ss_sdk -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Build HNCoop Release DLL
         run: |
           cmake --build build --config Release --target HNCoop
 
