@@ -13,12 +13,16 @@ jobs:
       - name: Checkout mod repo
         uses: actions/checkout@v4
 
-      - name: Download zDEV UE4SS release and generate UE4SS.lib
+      - name: Download zDEV UE4SS v3.0.1 and inspect SDK files
         run: |
           $s = [char]47
           $url = "https:" + $s + $s + "github.com" + $s + "UE4SS-RE" + $s + "RE-UE4SS" + $s + "releases" + $s + "download" + $s + "v3.0.1" + $s + "zDEV-UE4SS_v3.0.1.zip"
           Invoke-WebRequest -Uri $url -OutFile ue4ss_dev.zip
           Expand-Archive -Path ue4ss_dev.zip -DestinationPath ue4ss_prebuilt -Force
+          Get-ChildItem -Path ue4ss_prebuilt -Recurse | Select-Object FullName
+
+      - name: Generate UE4SS.lib and build against prebuilt SDK
+        run: |
           $dll = Get-ChildItem -Path ue4ss_prebuilt -Filter "UE4SS.dll" -Recurse | Select-Object -First 1
           $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           $dumpbin = Get-ChildItem -Path "$vsPath\VC\Tools\MSVC" -Filter "dumpbin.exe" -Recurse | Where-Object { $_.FullName -match "Hostx64\\x64" } | Select-Object -First 1
@@ -32,11 +36,12 @@ jobs:
           }
           New-Item -ItemType Directory -Force -Path ue4ss_sdk/build
           $defLines | Out-File -FilePath ue4ss_sdk/UE4SS.def -Encoding ASCII -Force
-          New-Item -ItemType Directory -Force -Path ue4ss_sdk/build
           & $libexe.FullName /def:ue4ss_sdk/UE4SS.def /out:ue4ss_sdk/build/UE4SS.lib /machine:x64
-
-      - name: Configure and Build HNCoop.dll using local uestub headers
-        run: |
+          $incDir = Get-ChildItem -Path ue4ss_prebuilt -Filter "CppUserModBase.hpp" -Recurse | Select-Object -First 1
+          if ($incDir) {
+            $sdkInc = Split-Path (Split-Path $incDir.FullName -Parent) -Parent
+            Write-Host "Found SDK include: $sdkInc"
+          }
           $extra = @"
 
           target_include_directories(HNCoop BEFORE PRIVATE
@@ -46,9 +51,3 @@ jobs:
           Add-Content -Path src/CMakeLists.txt -Value $extra
           cmake -B build -A x64 -DUE4SS_ROOT="$PWD/ue4ss_sdk"
           cmake --build build --config Release --target HNCoop
-
-      - name: Upload HNCoop.dll
-        uses: actions/upload-artifact@v4
-        with:
-          name: HNCoop-Windows-x64
-          path: build/**/Release/HNCoop.dll
