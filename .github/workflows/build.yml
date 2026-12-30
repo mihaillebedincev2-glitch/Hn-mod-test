@@ -29,17 +29,38 @@ jobs:
           git clone --depth 1 ($gh + "UE4SS-RE" + $s + "ImGuiColorTextEdit.git") ue4ss_sdk/deps/first/ImGuiColorTextEdit
           git clone --depth 1 ($gh + "ocornut" + $s + "imgui.git") ue4ss_sdk/deps/third/imgui
 
-      - name: Download zDEV UE4SS release (contains UE4SS.lib)
+      - name: Download zDEV UE4SS release and prepare UE4SS.lib
         run: |
           $s = [char]47
           $url = "https:" + $s + $s + "github.com" + $s + "UE4SS-RE" + $s + "RE-UE4SS" + $s + "releases" + $s + "download" + $s + "v3.0.1" + $s + "zDEV-UE4SS_v3.0.1.zip"
           Invoke-WebRequest -Uri $url -OutFile ue4ss_dev.zip
           Expand-Archive -Path ue4ss_dev.zip -DestinationPath ue4ss_prebuilt -Force
-          Get-ChildItem -Path ue4ss_prebuilt -Filter "*.lib" -Recurse | ForEach-Object { Copy-Item $_.FullName -Destination ue4ss_sdk/ -Force }
+          $lib = Get-ChildItem -Path ue4ss_prebuilt -Filter "*.lib" -Recurse | Select-Object -First 1
+          if ($lib) {
+            Copy-Item $lib.FullName -Destination ue4ss_sdk/UE4SS.lib -Force
+          } else {
+            $dll = Get-ChildItem -Path ue4ss_prebuilt -Filter "UE4SS.dll" -Recurse | Select-Object -First 1
+            $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+            $dumpbin = Get-ChildItem -Path "$vsPath\VC\Tools\MSVC" -Filter "dumpbin.exe" -Recurse | Where-Object { $_.FullName -match "Hostx64\\x64" } | Select-Object -First 1
+            $libexe = Get-ChildItem -Path "$vsPath\VC\Tools\MSVC" -Filter "lib.exe" -Recurse | Where-Object { $_.FullName -match "Hostx64\\x64" } | Select-Object -First 1
+            $exports = & $dumpbin.FullName /EXPORTS $dll.FullName
+            $defLines = @("LIBRARY UE4SS", "EXPORTS")
+            foreach ($line in $exports) {
+              if ($line -match '^\s*\d+\s+[0-9A-Fa-f]+\s+[0-9A-Fa-f]+\s+(\S+)') {
+                $defLines += "  $($Matches[1])"
+              }
+            }
+            $defLines | Out-File -FilePath ue4ss_sdk/UE4SS.def -Encoding ASCII
+            & $libexe.FullName /def:ue4ss_sdk/UE4SS.def /out:ue4ss_sdk/UE4SS.lib /machine:x64
+          }
 
       - name: Configure and Build HNCoop Release DLL
         run: |
-          cmake -B build -A x64 -DUE4SS_ROOT="$PWD/ue4ss_sdk"
+          $inc1 = "$PWD\ue4ss_sdk\deps\first\ImGuiColorTextEdit"
+          $inc2 = "$PWD\ue4ss_sdk\deps\third\imgui"
+          $inc3 = "$PWD\ue4ss_sdk\UE4SS\include"
+          $env:INCLUDE = "$inc1;$inc2;$inc3;$env:INCLUDE"
+          cmake -B build -A x64 -DUE4SS_ROOT="$PWD/ue4ss_sdk" -DCMAKE_CXX_FLAGS="/I`"$inc1`" /I`"$inc2`" /I`"$inc3`""
           cmake --build build --config Release --target HNCoop
 
       - name: Upload HNCoop.dll
