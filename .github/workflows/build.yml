@@ -30,6 +30,7 @@ jobs:
               $defLines += "  $($Matches[1])"
             }
           }
+          New-Item -ItemType Directory -Force -Path ue4ss_sdk/build
           $defLines | Out-File -FilePath ue4ss_sdk/UE4SS.def -Encoding ASCII -Force
           New-Item -ItemType Directory -Force -Path ue4ss_sdk/build
           & $libexe.FullName /def:ue4ss_sdk/UE4SS.def /out:ue4ss_sdk/build/UE4SS.lib /machine:x64
