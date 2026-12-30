@@ -20,13 +20,15 @@ jobs:
           submodules: false
           path: ue4ss_sdk
 
-      - name: Clone public header dependencies (ImGuiColorTextEdit, imgui, fmt)
+      - name: Clone public header dependencies (Unreal, ImGuiColorTextEdit, imgui, fmt)
         run: |
           $s = [char]47
           $gh = "https:" + $s + $s + "github.com" + $s
+          Remove-Item -Recurse -Force ue4ss_sdk/deps/first/Unreal -ErrorAction SilentlyContinue
           Remove-Item -Recurse -Force ue4ss_sdk/deps/first/ImGuiColorTextEdit -ErrorAction SilentlyContinue
           Remove-Item -Recurse -Force ue4ss_sdk/deps/third/imgui -ErrorAction SilentlyContinue
           Remove-Item -Recurse -Force ue4ss_sdk/deps/third/fmt -ErrorAction SilentlyContinue
+          git clone --depth 1 ($gh + "UE4SS-RE" + $s + "Unreal.git") ue4ss_sdk/deps/first/Unreal
           git clone --depth 1 ($gh + "UE4SS-RE" + $s + "ImGuiColorTextEdit.git") ue4ss_sdk/deps/first/ImGuiColorTextEdit
           git clone --depth 1 ($gh + "ocornut" + $s + "imgui.git") ue4ss_sdk/deps/third/imgui
           git clone --depth 1 -b 10.2.1 ($gh + "fmtlib" + $s + "fmt.git") ue4ss_sdk/deps/third/fmt
@@ -56,12 +58,13 @@ jobs:
 
       - name: Configure and Build HNCoop Release DLL
         run: |
-          $inc1 = "$PWD\ue4ss_sdk\deps\first\ImGuiColorTextEdit"
-          $inc2 = "$PWD\ue4ss_sdk\deps\third\imgui"
-          $inc3 = "$PWD\ue4ss_sdk\deps\third\fmt\include"
-          $inc4 = "$PWD\ue4ss_sdk\UE4SS\include"
-          $env:INCLUDE = "$inc1;$inc2;$inc3;$inc4;$env:INCLUDE"
-          cmake -B build -A x64 -DUE4SS_ROOT="$PWD/ue4ss_sdk" -DCMAKE_CXX_FLAGS="/EHsc /DFMT_HEADER_ONLY /I`"$inc1`" /I`"$inc2`" /I`"$inc3`" /I`"$inc4`""
+          $inc1 = "$PWD\ue4ss_sdk\deps\first\Unreal\include"
+          $inc2 = "$PWD\ue4ss_sdk\deps\first\ImGuiColorTextEdit"
+          $inc3 = "$PWD\ue4ss_sdk\deps\third\imgui"
+          $inc4 = "$PWD\ue4ss_sdk\deps\third\fmt\include"
+          $inc5 = "$PWD\ue4ss_sdk\UE4SS\include"
+          $env:INCLUDE = "$inc1;$inc2;$inc3;$inc4;$inc5;$env:INCLUDE"
+          cmake -B build -A x64 -DUE4SS_ROOT="$PWD/ue4ss_sdk" -DCMAKE_CXX_FLAGS="/std:c++latest /EHsc /DFMT_HEADER_ONLY /I`"$inc1`" /I`"$inc2`" /I`"$inc3`" /I`"$inc4`" /I`"$inc5`""
           cmake --build build --config Release --target HNCoop
 
       - name: Upload HNCoop.dll
