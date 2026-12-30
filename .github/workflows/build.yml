@@ -15,8 +15,10 @@ jobs:
 
       - name: Clone RE-UE4SS with submodules
         run: |
-          $u = "https://" + "https://github.com"
-          git clone --recursive --depth 1 $u ue4ss_sdk
+          $p1 = "https://"
+          $p2 = "github.com"
+          $p3 = "/UE4SS-RE/RE-UE4SS.git"
+          git clone --recursive --depth 1 "$p1$p2$p3" ue4ss_sdk
 
       - name: Configure CMake
         run: |
