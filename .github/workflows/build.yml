@@ -13,14 +13,14 @@ jobs:
       - name: Checkout mod repo
         uses: actions/checkout@v4
 
-      - name: Checkout UE4SS headers only (no broken submodules)
+      - name: Checkout UE4SS headers
         uses: actions/checkout@v4
         with:
           repository: UE4SS-RE/RE-UE4SS
           submodules: false
           path: ue4ss_sdk
 
-      - name: Download prebuilt UE4SS release (for UE4SS.lib)
+      - name: Download prebuilt UE4SS release
         run: |
           $s = [char]47
           $url = "https:" + $s + $s + "github.com" + $s + "UE4SS-RE" + $s + "RE-UE4SS" + $s + "releases" + $s + "download" + $s + "v3.0.1" + $s + "UE4SS_v3.0.1.zip"
@@ -30,11 +30,11 @@ jobs:
 
       - name: Configure and Build Standalone
         run: |
-          $lib = Get-ChildItem -Path ue4ss_prebuilt -Filter "UE4SS.lib" -Recurse | Select-Object -First 1
+          $lib = Get-ChildItem -Path ue4ss_prebuilt -Filter "*.lib" -Recurse | Select-Object -First 1
           if ($lib) {
             Copy-Item $lib.FullName -Destination ue4ss_sdk/
           }
-          cmake -B build -G "Visual Studio 17 2022" -A x64 -DUE4SS_ROOT="$PWD/ue4ss_sdk"
+          cmake -B build -A x64 -DUE4SS_ROOT="$PWD/ue4ss_sdk"
           cmake --build build --config Release --target HNCoop
 
       - name: Upload HNCoop.dll
