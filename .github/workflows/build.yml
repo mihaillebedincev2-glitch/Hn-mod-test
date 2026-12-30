@@ -20,20 +20,29 @@ jobs:
           submodules: false
           path: ue4ss_sdk
 
-      - name: Clone public header dependencies
+      - name: Checkout UE4SS-CPPTemplate (contains working Unreal headers)
+        uses: actions/checkout@v4
+        with:
+          repository: UE4SS-RE/UE4SS-CPPTemplate
+          submodules: recursive
+          path: cpp_template
+
+      - name: Assemble clean SDK headers
         run: |
           $s = [char]47
           $gh = "https:" + $s + $s + "github.com" + $s
           Remove-Item -Recurse -Force ue4ss_sdk/deps/first/Unreal -ErrorAction SilentlyContinue
           Remove-Item -Recurse -Force ue4ss_sdk/deps/first/ImGuiColorTextEdit -ErrorAction SilentlyContinue
-          Remove-Item -Recurse -Force ue4ss_sdk/deps/third/imgui -ErrorAction SilentlyContinue
           Remove-Item -Recurse -Force ue4ss_sdk/deps/third/fmt -ErrorAction SilentlyContinue
-          git clone --depth 1 ($gh + "UE4SS-RE" + $s + "Unreal.git") ue4ss_sdk/deps/first/Unreal
+          $unrealDir = Get-ChildItem -Path cpp_template -Filter "UFunctionStructs.hpp" -Recurse | Select-Object -First 1
+          if ($unrealDir) {
+            $rootUnreal = Split-Path (Split-Path $unrealDir.FullName -Parent) -Parent
+            Copy-Item -Recurse -Force $rootUnreal ue4ss_sdk/deps/first/Unreal
+          }
           git clone --depth 1 ($gh + "UE4SS-RE" + $s + "ImGuiColorTextEdit.git") ue4ss_sdk/deps/first/ImGuiColorTextEdit
-          git clone --depth 1 ($gh + "ocornut" + $s + "imgui.git") ue4ss_sdk/deps/third/imgui
           git clone --depth 1 -b 10.2.1 ($gh + "fmtlib" + $s + "fmt.git") ue4ss_sdk/deps/third/fmt
 
-      - name: Download zDEV UE4SS release and place UE4SS.lib in build/
+      - name: Generate UE4SS.lib from zDEV release
         run: |
           $s = [char]47
           $url = "https:" + $s + $s + "github.com" + $s + "UE4SS-RE" + $s + "RE-UE4SS" + $s + "releases" + $s + "download" + $s + "v3.0.1" + $s + "zDEV-UE4SS_v3.0.1.zip"
@@ -54,7 +63,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path ue4ss_sdk/build
           & $libexe.FullName /def:ue4ss_sdk/UE4SS.def /out:ue4ss_sdk/build/UE4SS.lib /machine:x64
 
-      - name: Patch CMake include paths and build HNCoop.dll
+      - name: Configure and Build HNCoop.dll with ClangCL
         run: |
           $extra = @"
 
@@ -64,10 +73,9 @@ jobs:
             "`${UE4SS_ROOT}/deps/first/Unreal/include"
           )
           target_compile_definitions(HNCoop PRIVATE FMT_HEADER_ONLY)
-          target_compile_options(HNCoop PRIVATE /Zc:preprocessor /EHsc /std:c++latest)
           "@
           Add-Content -Path src/CMakeLists.txt -Value $extra
-          cmake -B build -A x64 -DUE4SS_ROOT="$PWD/ue4ss_sdk"
+          cmake -B build -A x64 -T ClangCL -DUE4SS_ROOT="$PWD/ue4ss_sdk"
           cmake --build build --config Release --target HNCoop
 
       - name: Upload HNCoop.dll
