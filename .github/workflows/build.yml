@@ -13,23 +13,21 @@ jobs:
       - name: Checkout mod repo
         uses: actions/checkout@v4
 
-      - name: Checkout UE4SS main repo (no broken submodules)
+      - name: Checkout UE4SS headers
         uses: actions/checkout@v4
         with:
           repository: UE4SS-RE/RE-UE4SS
           submodules: false
           path: ue4ss_sdk
 
-      - name: Clone working dependencies into deps/first
+      - name: Clone public header dependencies cleanly
         run: |
           $s = [char]47
-          $org = "https:" + $s + $s + "github.com" + $s + "UE4SS-RE" + $s
-          New-Item -ItemType Directory -Force -Path ue4ss_sdk/deps/first
-          git clone --depth 1 ($org + "UEPseudo.git") ue4ss_sdk/deps/first/Unreal
-          git clone --depth 1 ($org + "Helpers.git") ue4ss_sdk/deps/first/Helpers
-          git clone --depth 1 ($org + "ImGuiColorTextEdit.git") ue4ss_sdk/deps/first/ImGuiColorTextEdit
-          git clone --depth 1 ($org + "FileWatch.git") ue4ss_sdk/deps/first/FileWatch
-          git clone --depth 1 ("https:" + $s + $s + "github.com" + $s + "ocornut" + $s + "imgui.git") ue4ss_sdk/deps/third/imgui
+          $gh = "https:" + $s + $s + "github.com" + $s
+          Remove-Item -Recurse -Force ue4ss_sdk/deps/first/ImGuiColorTextEdit -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force ue4ss_sdk/deps/third/imgui -ErrorAction SilentlyContinue
+          git clone --depth 1 ($gh + "UE4SS-RE" + $s + "ImGuiColorTextEdit.git") ue4ss_sdk/deps/first/ImGuiColorTextEdit
+          git clone --depth 1 ($gh + "ocornut" + $s + "imgui.git") ue4ss_sdk/deps/third/imgui
 
       - name: Download zDEV UE4SS release (contains UE4SS.lib)
         run: |
