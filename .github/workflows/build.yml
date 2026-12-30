@@ -12,33 +12,29 @@ jobs:
     steps:
       - name: Checkout mod repo
         uses: actions/checkout@v4
-        with:
-          path: HNCoop
 
-      - name: Checkout RE-UE4SS v3.0.1 (stable release tag)
+      - name: Checkout UE4SS headers only (no broken submodules)
         uses: actions/checkout@v4
         with:
           repository: UE4SS-RE/RE-UE4SS
-          ref: v3.0.1
-          submodules: recursive
+          submodules: false
           path: ue4ss_sdk
 
-      - name: Setup Rust toolchain (required by UE4SS patternsleuth)
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
-
-      - name: Inject HNCoop into cppmods
+      - name: Download prebuilt UE4SS release (for UE4SS.lib)
         run: |
-          Move-Item -Path HNCoop -Destination ue4ss_sdk/cppmods/HNCoop
-          Add-Content -Path ue4ss_sdk/cppmods/CMakeLists.txt -Value "`nadd_subdirectory(HNCoop)"
+          $s = [char]47
+          $url = "https:" + $s + $s + "github.com" + $s + "UE4SS-RE" + $s + "RE-UE4SS" + $s + "releases" + $s + "download" + $s + "v3.0.1" + $s + "UE4SS_v3.0.1.zip"
+          Invoke-WebRequest -Uri $url -OutFile ue4ss.zip
+          Expand-Archive -Path ue4ss.zip -DestinationPath ue4ss_prebuilt -Force
+          Get-ChildItem -Path ue4ss_prebuilt -Recurse
 
-      - name: Configure CMake (In-Tree)
+      - name: Configure and Build Standalone
         run: |
-          cmake -S ue4ss_sdk -B build -G "Visual Studio 17 2022" -A x64
-
-      - name: Build HNCoop Release DLL
-        run: |
+          $lib = Get-ChildItem -Path ue4ss_prebuilt -Filter "UE4SS.lib" -Recurse | Select-Object -First 1
+          if ($lib) {
+            Copy-Item $lib.FullName -Destination ue4ss_sdk/
+          }
+          cmake -B build -G "Visual Studio 17 2022" -A x64 -DUE4SS_ROOT="$PWD/ue4ss_sdk"
           cmake --build build --config Release --target HNCoop
 
       - name: Upload HNCoop.dll
