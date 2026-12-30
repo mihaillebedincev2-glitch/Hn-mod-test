@@ -15,17 +15,15 @@ jobs:
         with:
           path: HNCoop
 
-      - name: Force HTTPS for Git submodules
-        run: |
-          $s = [char]47
-          $u = "https:" + $s + $s + "github.com" + $s
-          git config --global "url.$u.insteadOf" "git@github.com:"
-
       - name: Clone RE-UE4SS with submodules
         run: |
           $s = [char]47
-          $u = "https:" + $s + $s + "github.com" + $s + "UE4SS-RE" + $s + "RE-UE4SS.git"
-          git clone --recursive --depth 1 $u ue4ss_sdk
+          $base = "https:" + $s + $s + "github.com" + $s
+          git clone --depth 1 ($base + "UE4SS-RE" + $s + "RE-UE4SS.git") ue4ss_sdk
+          cd ue4ss_sdk
+          git submodule init
+          (Get-Content .git/config) -replace "git@github.com:", $base | Set-Content .git/config
+          git submodule update --recursive --depth 1
 
       - name: Inject HNCoop into cppmods
         run: |
