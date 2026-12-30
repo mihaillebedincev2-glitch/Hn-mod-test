@@ -15,15 +15,17 @@ jobs:
         with:
           path: HNCoop
 
-      - name: Clone RE-UE4SS with submodules
-        run: |
-          $s = [char]47
-          $base = "https:" + $s + $s + "github.com" + $s
-          git clone --depth 1 ($base + "UE4SS-RE" + $s + "RE-UE4SS.git") ue4ss_sdk
-          cd ue4ss_sdk
-          git submodule init
-          (Get-Content .git/config) -replace "git@github.com:", $base | Set-Content .git/config
-          git submodule update --recursive --depth 1
+      - name: Checkout RE-UE4SS (all recursive submodules via GitHub native auth)
+        uses: actions/checkout@v4
+        with:
+          repository: UE4SS-RE/RE-UE4SS
+          submodules: recursive
+          path: ue4ss_sdk
+
+      - name: Setup Rust toolchain (required by UE4SS patternsleuth)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
 
       - name: Inject HNCoop into cppmods
         run: |
