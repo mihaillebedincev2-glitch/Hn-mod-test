@@ -1,0 +1,23 @@
+# Build output
+build/
+build_*/
+out/
+cmake-build-*/
+
+# Staged artifacts (produced by the CI workflow)
+artifact/
+
+# Test binaries
+tests/prod_test
+tests/statesync_test
+tests/netcodec_test
+tests/ipfile_test
+tests/yamlcheck
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.user
+*.suo
+.vs/
+.vscode/

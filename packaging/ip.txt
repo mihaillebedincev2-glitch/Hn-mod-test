@@ -1,0 +1,15 @@
+# HNCoop: address of the listen-server host.
+#
+# The client reads this file when you press F10 in game.
+# Put the IP of the player who pressed F9 (hosting) here.
+#
+#   LAN / same PC:      127.0.0.1
+#   Radmin VPN:         your Radmin IP, e.g. 26.14.55.201
+#   Internet:           the public IP of the host
+#
+# An optional port may be given after a colon:
+#   IP:7777             (7777 is the default and may be omitted)
+#   IP:7778             (the co-op UDP side-channel is always the game port + 1)
+#
+# Lines starting with # or ; are ignored. The first real line is used.
+127.0.0.1
