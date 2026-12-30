@@ -15,6 +15,12 @@ jobs:
         with:
           path: HNCoop
 
+      - name: Force HTTPS for Git submodules
+        run: |
+          $h = "https://"
+          $g = "github.com"
+          git config --global url."${h}${g}/".insteadOf "git@${g}:"
+
       - name: Clone RE-UE4SS with submodules
         run: |
           $p1 = "https://"
