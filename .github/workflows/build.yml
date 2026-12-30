@@ -1,250 +1,33 @@
-# HNCoop - automated Windows (MSVC x64) build of the HNCoop.dll mod for UE4SS.
-#
-# How it works
-# ------------
-# HNCoop is a UE4SS C++ mod. UE4SS mods do not link against a prebuilt SDK:
-# they are compiled as part of the UE4SS CMake project so that
-#   * the UE4SS/include headers come from the UE4SS target's PUBLIC includes,
-#   * Unreal/*.hpp (UEPseudo) comes transitively via UE4SS's link to the
-#     `Unreal` target,
-#   * the UE4SS.lib import library (needed to resolve the RC_UE4SS_API symbols
-#     the mod calls) is produced by the same build graph.
-#
-# So this workflow:
-#   1. checks out this repo,
-#   2. checks out RE-UE4SS with submodules (UEPseudo + patternsleuth),
-#   3. copies ./src and ./CMakeLists.txt into <UE4SS>/cppmods/HNCoop and
-#      registers that directory in <UE4SS>/cppmods/CMakeLists.txt,
-#   4. configures with Ninja + MSVC x64, builds UE4SS (needed for UE4SS.lib),
-#      then builds the HNCoop target,
-#   5. uploads HNCoop.dll plus the mods.txt / ip.txt templates as an artifact.
-
-name: Build HNCoop (Windows x64)
+name: Build HNCoop DLL
 
 on:
   push:
-    branches: [main, master]
-    paths-ignore:
-      - '**.md'
-      - 'tests/**'
-  pull_request:
+    branches: [ main ]
   workflow_dispatch:
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
-env:
-  # UE4SS build mode. Game__Shipping__Win64 is the release configuration for
-  # shipping games; Game__Debug__Win64 also works and matches a Debug UE4SS.
-  UE4SS_BUILD_MODE: Game__Shipping__Win64
-  # Branch of RE-UE4SS to build against. Pin to a tag or commit for
-  # reproducible builds; 'main' follows upstream.
-  UE4SS_REF: main
 
 jobs:
   build:
-    name: Build HNCoop.dll (MSVC x64, Release)
     runs-on: windows-latest
-    timeout-minutes: 90
 
     steps:
-      - name: Checkout HNCoop
+      - name: Checkout mod repo
         uses: actions/checkout@v4
-        with:
-          path: HNCoop
 
-      # ------------------------------------------------------------------
-      # RE-UE4SS checkout.
-      #
-      # Its .gitmodules uses SSH URLs (git@github.com:...), which cannot be
-      # fetched on a runner without an SSH key. Rewriting them to HTTPS before
-      # the submodule step makes --recursive work.
-      # ------------------------------------------------------------------
-      - name: Checkout RE-UE4SS
-        uses: actions/checkout@v4
-        with:
-          repository: RE-UE4SS/RE-UE4SS
-          ref: ${{ env.UE4SS_REF }}
-          path: UE4SS
-          # NOTE: submodules are initialized in the next step, NOT here.
-          # UE4SS's .gitmodules uses SSH URLs (git@github.com:...), which fail on
-          # a runner with no SSH key; we rewrite them to HTTPS first.
-          submodules: false
-          fetch-depth: 1
-
-      - name: Init UE4SS submodules (UEPseudo + patternsleuth) over HTTPS
-        shell: pwsh
+      - name: Clone RE-UE4SS with submodules
         run: |
-          # Rewrite the SSH submodule URLs to HTTPS so no SSH key is needed.
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git config --global --add safe.directory '*'
+          $u = "https://" + "https://github.com"
+          git clone --recursive --depth 1 $u ue4ss_sdk
 
-          Push-Location UE4SS
-          git submodule sync --recursive
-          git submodule update --init --recursive --depth 1
-          Pop-Location
-
-          $unreal = "UE4SS\deps\first\Unreal\include\Unreal"
-          if (-not (Test-Path $unreal)) {
-            Write-Host "::error::UEPseudo headers missing at $unreal"
-            exit 1
-          }
-          Write-Host "UEPseudo headers OK: $unreal"
-          Get-ChildItem "$unreal" | Select-Object -First 10 -ExpandProperty Name
-
-      # ------------------------------------------------------------------
-      # Wire HNCoop into the UE4SS CMake project as a cppmod.
-      # ------------------------------------------------------------------
-      - name: Install HNCoop sources into UE4SS/cppmods
-        shell: pwsh
-        run: |
-          $dst = "UE4SS\cppmods\HNCoop"
-          New-Item -ItemType Directory -Force -Path $dst | Out-Null
-
-          # src/ (all plugin sources + its CMakeLists.txt)
-          Copy-Item -Recurse -Force "HNCoop\src" "$dst\src"
-
-          # The root CMakeLists of the mod becomes the cppmod dir's CMakeLists.
-          # In-tree, UE4SS_ROOT is that directory's grandparent, which the root
-          # CMakeLists already defaults to.
-          Copy-Item -Force "HNCoop\CMakeLists.txt" "$dst\CMakeLists.txt"
-
-          Write-Host "Installed into $dst:"
-          Get-ChildItem $dst -Recurse | Select-Object -ExpandProperty FullName
-
-      - name: Register HNCoop in UE4SS/cppmods/CMakeLists.txt
-        shell: pwsh
-        run: |
-          $cmakelists = "UE4SS\cppmods\CMakeLists.txt"
-          $content = Get-Content $cmakelists -Raw
-
-          if ($content -notmatch 'add_subdirectory\(\s*"HNCoop"\s*\)') {
-            # Append the add_subdirectory call. Appending is deliberately
-            # anchor-free: upstream's cppmods list changes over time (it
-            # currently holds KismetDebuggerMod and EventViewerMod), and a
-            # hard-coded anchor would silently stop matching after a rename.
-            #
-            # The append must happen BEFORE the trailing foreach that collects
-            # BUILDSYSTEM_TARGETS for folder organization, or the target would
-            # simply miss folder grouping -- that is cosmetic, not fatal, so a
-            # plain append is safe either way.
-            $content = $content.TrimEnd() + "`nadd_subdirectory(`"HNCoop`")`n"
-            Set-Content -Path $cmakelists -Value $content -Encoding UTF8
-          }
-
-          if ($content -notmatch 'HNCoop') {
-            Write-Host "::error::Failed to register HNCoop in cppmods/CMakeLists.txt"
-            exit 1
-          }
-
-          Write-Host "--- cppmods/CMakeLists.txt after edit ---"
-          Get-Content $cmakelists
-
-      # ------------------------------------------------------------------
-      # Toolchain
-      # ------------------------------------------------------------------
-      - name: Setup MSVC Developer Command Prompt (x64)
-        uses: TheMrMilchmann/setup-msvc-dev@v4
-        with:
-          arch: x64
-
-      - name: Setup CMake
-        uses: jwlawson/actions-setup-cmake@v2
-        with:
-          cmake-version: 'latest'
-
-      - name: Setup Ninja
-        uses: seanmiddleditch/gha-setup-ninja@v5
-
-      # ------------------------------------------------------------------
-      # Configure + build the UE4SS project (which contains our mod target).
-      # ------------------------------------------------------------------
       - name: Configure CMake
-        shell: pwsh
-        working-directory: UE4SS
         run: |
-          $env:FETCHCONTENT_BASE_DIR = "${{ github.workspace }}\build_deps\_deps"
-          cmake -B build `
-            -G Ninja `
-            -DCMAKE_BUILD_TYPE="${{ env.UE4SS_BUILD_MODE }}" `
-            -DCMAKE_C_COMPILER=cl `
-            -DCMAKE_CXX_COMPILER=cl `
-            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON `
-            -DFETCHCONTENT_QUIET=ON
+          cmake -B build -G "Visual Studio 17 2022" -A x64 -DUE4SS_ROOT="$PWD/ue4ss_sdk"
 
-      - name: Build UE4SS (produces UE4SS.lib for the mod to link)
-        shell: pwsh
-        working-directory: UE4SS
+      - name: Build Release DLL
         run: |
-          cmake --build build --target UE4SS --verbose
+          cmake --build build --config Release --target HNCoop
 
-      - name: Verify the HNCoop target exists
-        shell: pwsh
-        working-directory: UE4SS
-        run: |
-          # Query the build graph through CMake itself rather than calling
-          # ninja directly, so this works regardless of how ninja was installed.
-          $help = cmake --build build --target help 2>&1 | Out-String
-          if ($help -notmatch 'HNCoop') {
-            Write-Host "::error::The HNCoop target was not generated by CMake."
-            Write-Host "--- cppmods/CMakeLists.txt ---"
-            Get-Content cppmods\CMakeLists.txt
-            Write-Host "--- targets mentioning Coop/Mod ---"
-            ($help -split "`n") | Select-String -Pattern 'Coop|Mod' | Select-Object -First 20
-            exit 1
-          }
-          Write-Host "HNCoop target present in the build graph."
-
-      - name: Build HNCoop mod
-        shell: pwsh
-        working-directory: UE4SS
-        run: |
-          cmake --build build --target HNCoop --verbose
-
-      # ------------------------------------------------------------------
-      # Locate and stage the DLL.
-      # ------------------------------------------------------------------
-      - name: Stage artifact
-        shell: pwsh
-        run: |
-          $dll = Get-ChildItem -Path . -Recurse -Filter HNCoop.dll -ErrorAction SilentlyContinue |
-            Select-Object -First 1
-          if (-not $dll) {
-            Write-Host "::error::HNCoop.dll was not produced. Build output:"
-            Get-ChildItem -Path UE4SS\build -Recurse -Filter *.dll -ErrorAction SilentlyContinue |
-              Select-Object -ExpandProperty FullName
-            exit 1
-          }
-          Write-Host "Found mod DLL: $($dll.FullName)"
-
-          $stage = "artifact\HNCoop\dlls"
-          New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          # UE4SS loads <Mods>/<ModName>/dlls/*.dll and looks for start_mod /
-          # uninstall_mod inside it; the file name itself is not significant.
-          Copy-Item -Force $dll.FullName "$stage\main.dll"
-
-          # Templates the player needs next to the game.
-          Copy-Item -Force "HNCoop\packaging\mods.txt" "artifact\HNCoop\mods.txt"
-          Copy-Item -Force "HNCoop\packaging\ip.txt"   "artifact\HNCoop\ip.txt"
-          Copy-Item -Force "HNCoop\packaging\README-INSTALL.txt" "artifact\HNCoop\README-INSTALL.txt"
-
-          Write-Host "Staged artifact contents:"
-          Get-ChildItem "artifact" -Recurse | Select-Object -ExpandProperty FullName
-
-      - name: Upload artifact
+      - name: Upload HNCoop.dll
         uses: actions/upload-artifact@v4
         with:
-          name: HNCoop-windows-x64-${{ github.sha }}
-          path: artifact/**
-          retention-days: 30
-          if-no-files-found: error
-
-      # Also upload the raw DLL on its own for a one-click download.
-      - name: Upload raw DLL
-        uses: actions/upload-artifact@v4
-        with:
-          name: HNCoop.dll
-          path: artifact/HNCoop/dlls/main.dll
-          retention-days: 30
-          if-no-files-found: error
+          name: HNCoop-Windows-x64
+          path: build/**/Release/HNCoop.dll
