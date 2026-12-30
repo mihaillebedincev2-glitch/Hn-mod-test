@@ -15,10 +15,11 @@ jobs:
         with:
           path: HNCoop
 
-      - name: Checkout RE-UE4SS (all recursive submodules via GitHub native auth)
+      - name: Checkout RE-UE4SS v3.0.1 (stable release tag)
         uses: actions/checkout@v4
         with:
           repository: UE4SS-RE/RE-UE4SS
+          ref: v3.0.1
           submodules: recursive
           path: ue4ss_sdk
 
