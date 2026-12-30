@@ -13,27 +13,34 @@ jobs:
       - name: Checkout mod repo
         uses: actions/checkout@v4
 
-      - name: Checkout UE4SS headers
+      - name: Checkout UE4SS main repo (no broken submodules)
         uses: actions/checkout@v4
         with:
           repository: UE4SS-RE/RE-UE4SS
           submodules: false
           path: ue4ss_sdk
 
-      - name: Download prebuilt UE4SS release
+      - name: Clone working dependencies into deps/first
         run: |
           $s = [char]47
-          $url = "https:" + $s + $s + "github.com" + $s + "UE4SS-RE" + $s + "RE-UE4SS" + $s + "releases" + $s + "download" + $s + "v3.0.1" + $s + "UE4SS_v3.0.1.zip"
-          Invoke-WebRequest -Uri $url -OutFile ue4ss.zip
-          Expand-Archive -Path ue4ss.zip -DestinationPath ue4ss_prebuilt -Force
-          Get-ChildItem -Path ue4ss_prebuilt -Recurse
+          $org = "https:" + $s + $s + "github.com" + $s + "UE4SS-RE" + $s
+          New-Item -ItemType Directory -Force -Path ue4ss_sdk/deps/first
+          git clone --depth 1 ($org + "UEPseudo.git") ue4ss_sdk/deps/first/Unreal
+          git clone --depth 1 ($org + "Helpers.git") ue4ss_sdk/deps/first/Helpers
+          git clone --depth 1 ($org + "ImGuiColorTextEdit.git") ue4ss_sdk/deps/first/ImGuiColorTextEdit
+          git clone --depth 1 ($org + "FileWatch.git") ue4ss_sdk/deps/first/FileWatch
+          git clone --depth 1 ("https:" + $s + $s + "github.com" + $s + "ocornut" + $s + "imgui.git") ue4ss_sdk/deps/third/imgui
 
-      - name: Configure and Build Standalone
+      - name: Download zDEV UE4SS release (contains UE4SS.lib)
         run: |
-          $lib = Get-ChildItem -Path ue4ss_prebuilt -Filter "*.lib" -Recurse | Select-Object -First 1
-          if ($lib) {
-            Copy-Item $lib.FullName -Destination ue4ss_sdk/
-          }
+          $s = [char]47
+          $url = "https:" + $s + $s + "github.com" + $s + "UE4SS-RE" + $s + "RE-UE4SS" + $s + "releases" + $s + "download" + $s + "v3.0.1" + $s + "zDEV-UE4SS_v3.0.1.zip"
+          Invoke-WebRequest -Uri $url -OutFile ue4ss_dev.zip
+          Expand-Archive -Path ue4ss_dev.zip -DestinationPath ue4ss_prebuilt -Force
+          Get-ChildItem -Path ue4ss_prebuilt -Filter "*.lib" -Recurse | ForEach-Object { Copy-Item $_.FullName -Destination ue4ss_sdk/ -Force }
+
+      - name: Configure and Build HNCoop Release DLL
+        run: |
           cmake -B build -A x64 -DUE4SS_ROOT="$PWD/ue4ss_sdk"
           cmake --build build --config Release --target HNCoop
 
